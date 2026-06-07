@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voice — Unified Retail Agent</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    @keyframes pulse2 { 0%,100% { transform: scale(1); opacity: .9 } 50% { transform: scale(1.12); opacity: 1 } }
+    .mic-live { animation: pulse2 1.3s ease-in-out infinite; }
+    ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: rgba(148,163,184,.45); border-radius: 8px; }
+  </style>
+</head>
+<body class="h-full bg-slate-100 text-slate-900 antialiased">
+  <div class="min-h-full">
+    <div class="mx-auto max-w-3xl px-4 py-8">
+
+      <header class="flex items-center justify-between mb-8">
+        <div class="flex items-center gap-3">
+          <div class="h-11 w-11 rounded-2xl bg-blue-600 grid place-items-center font-extrabold text-white text-lg shadow-lg shadow-blue-600/25">R</div>
+          <div>
+            <h1 class="text-2xl font-bold leading-tight text-slate-900">Voice Agent — live speech-to-speech</h1>
+            <p class="text-sm text-slate-500">OpenAI Realtime over WebRTC · tools run on the server</p>
+          </div>
+        </div>
+        <a href="/" class="text-xs text-slate-500 hover:text-blue-600 underline underline-offset-2">← Text demo</a>
+      </header>
+
+      <!-- Mic control -->
+      <div class="flex flex-col items-center gap-5 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+        <button id="mic" class="relative h-28 w-28 rounded-full bg-blue-600 grid place-items-center text-white shadow-xl shadow-blue-600/30 hover:bg-blue-700 transition disabled:opacity-50">
+          <svg id="micIcon" xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+        </button>
+        <div class="text-center">
+          <p id="status" class="text-sm font-medium text-slate-700">Tap to start talking</p>
+          <p class="text-xs text-slate-400 mt-1">Try: “Where is my order O-R-D 5-0-0-0-1?” or “I want a refund, get me a human.”</p>
+        </div>
+        <audio id="remoteAudio" autoplay></audio>
+      </div>
+
+      <!-- Live transcript -->
+      <section class="mt-6 rounded-3xl border border-slate-200 bg-white shadow-sm p-5">
+        <h2 class="text-sm font-semibold text-slate-700 mb-3">Live transcript</h2>
+        <div id="transcript" class="space-y-3 text-[15px] max-h-[40vh] overflow-y-auto"></div>
+      </section>
+
+      <!-- Tool activity -->
+      <section class="mt-4 rounded-3xl border border-slate-200 bg-white shadow-sm p-5">
+        <h2 class="text-sm font-semibold text-slate-700 mb-3">Backend tool calls</h2>
+        <div id="tools" class="space-y-2 text-xs font-mono text-slate-500">No tool calls yet.</div>
+      </section>
+
+      <p class="text-center text-xs text-slate-400 mt-6">Requires <code class="text-slate-500">OPENAI_API_KEY</code> on the server. Best in Chrome. Mic permission required.</p>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const setStatus = (t) => ($('status').textContent = t);
+    let pc = null, dc = null, micStream = null, active = false;
+
+    function addLine(role, text, id) {
+      const t = $('transcript');
+      let el = id ? document.getElementById(id) : null;
+      if (!el) {
+        el = document.createElement('div');
+        if (id) el.id = id;
+        el.className = 'flex ' + (role === 'user' ? 'justify-end' : 'justify-start');
+        el.innerHTML = `<div class="${role === 'user'
+          ? 'bg-blue-600 text-white'
+          : 'bg-slate-100 border border-slate-200 text-slate-800'} max-w-[80%] rounded-2xl px-4 py-2"></div>`;
+        t.appendChild(el);
+      }
+      el.firstChild.textContent = text;
+      t.scrollTop = t.scrollHeight;
+    }
+
+    function addTool(name, args, result) {
+      const box = $('tools');
+      if (box.textContent.startsWith('No tool')) box.textContent = '';
+      const row = document.createElement('div');
+      row.className = 'rounded-lg bg-slate-50 border border-slate-200 px-3 py-2';
+      row.innerHTML = `<span class="text-blue-600">${name}</span>(${JSON.stringify(args)})
+        <span class="text-emerald-600">→ ${result}</span>`;
+      box.appendChild(row);
+    }
+
+    async function callTool(name, args) {
+      try {
+        const r = await fetch('/api/tools/call', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, arguments: args }),
+        });
+        return await r.json();
+      } catch (e) { return { error: String(e) }; }
+    }
+
+    async function start() {
+      setStatus('Requesting access…');
+      let cfg, token;
+      try {
+        cfg = await (await fetch('/api/realtime/config')).json();
+        token = await (await fetch('/api/realtime/token', { method: 'POST' })).json();
+      } catch (e) { setStatus('Could not reach server.'); return; }
+      if (!token.value) { setStatus(token.detail || 'No API key on server. Set OPENAI_API_KEY.'); return; }
+
+      pc = new RTCPeerConnection();
+      pc.ontrack = (e) => { $('remoteAudio').srcObject = e.streams[0]; };
+
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (e) { setStatus('Microphone permission denied.'); return; }
+      micStream.getTracks().forEach((tr) => pc.addTrack(tr, micStream));
+
+      dc = pc.createDataChannel('oai-events');
+      dc.onopen = () => {
+        // GA session.update shape: typed realtime session, transcription nested
+        // under audio.input.
+        dc.send(JSON.stringify({
+          type: 'session.update',
+          session: {
+            type: 'realtime',
+            instructions: cfg.instructions,
+            tools: cfg.tools,
+            tool_choice: 'auto',
+            audio: { input: { transcription: { model: 'whisper-1' } } },
+          },
+        }));
+        setStatus('Listening… speak now');
+        $('mic').classList.add('mic-live');
+        active = true;
+      };
+      dc.onmessage = (e) => handleEvent(JSON.parse(e.data));
+
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      // GA WebRTC endpoint; model + voice are bound to the ephemeral token.
+      const sdpResp = await fetch('https://api.openai.com/v1/realtime/calls', {
+        method: 'POST', body: offer.sdp,
+        headers: { Authorization: `Bearer ${token.value}`, 'Content-Type': 'application/sdp' },
+      });
+      if (!sdpResp.ok) { setStatus('Realtime connection failed (' + sdpResp.status + ').'); return; }
+      await pc.setRemoteDescription({ type: 'answer', sdp: await sdpResp.text() });
+    }
+
+    async function handleEvent(ev) {
+      const t = ev.type || '';
+      // Tolerant matching: event names differ between beta and GA Realtime.
+      if (t.includes('input_audio_transcription.completed')) {
+        addLine('user', ev.transcript || '');
+      } else if (t.includes('audio_transcript.delta')) {
+        addLine('agent', (window.__cur = (window.__cur || '') + (ev.delta || '')), 'cur-agent');
+      } else if (t.includes('audio_transcript.done')) {
+        window.__cur = '';
+        if ($('cur-agent')) $('cur-agent').id = '';
+      } else if (t.includes('function_call_arguments.done')) {
+        let args = {};
+        try { args = JSON.parse(ev.arguments || '{}'); } catch {}
+        const result = await callTool(ev.name, args);
+        addTool(ev.name, args, JSON.stringify(result).slice(0, 120));
+        dc.send(JSON.stringify({
+          type: 'conversation.item.create',
+          item: { type: 'function_call_output', call_id: ev.call_id, output: JSON.stringify(result) },
+        }));
+        dc.send(JSON.stringify({ type: 'response.create' }));
+      } else if (t === 'error') {
+        console.error('Realtime error', ev);
+        setStatus('Error: ' + (ev.error?.message || 'see console'));
+      }
+    }
+
+    function stop() {
+      active = false;
+      $('mic').classList.remove('mic-live');
+      setStatus('Tap to start talking');
+      if (micStream) micStream.getTracks().forEach((t) => t.stop());
+      if (dc) dc.close();
+      if (pc) pc.close();
+      pc = dc = micStream = null;
+    }
+
+    $('mic').onclick = () => (active ? stop() : start());
+  </script>
+</body>
+</html>

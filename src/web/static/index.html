@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Unified Retail Agent — Demo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui'] },
+          keyframes: {
+            rise: { '0%': { opacity: 0, transform: 'translateY(8px)' }, '100%': { opacity: 1, transform: 'translateY(0)' } },
+            blink: { '0%,80%,100%': { opacity: .2 }, '40%': { opacity: 1 } },
+          },
+          animation: { rise: 'rise .25s ease-out', blink: 'blink 1.4s infinite both' },
+        },
+      },
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-thumb { background: rgba(148,163,184,.45); border-radius: 8px; }
+  </style>
+</head>
+<body class="h-full bg-slate-100 text-slate-900 font-sans antialiased">
+  <div class="min-h-full">
+    <div class="mx-auto max-w-6xl px-4 py-6">
+
+      <!-- Header -->
+      <header class="flex items-center justify-between gap-4 mb-6">
+        <div class="flex items-center gap-3">
+          <div class="h-11 w-11 rounded-2xl bg-blue-600 grid place-items-center font-extrabold text-white text-lg shadow-lg shadow-blue-600/25">R</div>
+          <div>
+            <h1 class="text-2xl font-bold leading-tight text-slate-900">Unified Retail Agent</h1>
+            <p class="text-sm text-slate-500">Multi-agent self-service · orders &amp; product support</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="modeBadge" class="hidden sm:inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium bg-white border border-slate-200 text-slate-600 shadow-sm">
+            <span class="h-2 w-2 rounded-full bg-emerald-500"></span><span id="modeText">connecting…</span>
+          </span>
+          <!-- Channel toggle -->
+          <div class="inline-flex rounded-full bg-white border border-slate-200 p-1 text-xs font-medium shadow-sm">
+            <button data-channel="web" class="chan px-3 py-1 rounded-full bg-blue-600 text-white">Web</button>
+            <button data-channel="phone" class="chan px-3 py-1 rounded-full text-slate-500">Phone</button>
+          </div>
+          <a href="/voice" class="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 transition shadow-sm">
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+            Live Voice
+          </a>
+        </div>
+      </header>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Chat -->
+        <section class="lg:col-span-2 rounded-3xl border border-slate-200 bg-white shadow-sm flex flex-col h-[72vh]">
+          <div id="messages" class="flex-1 overflow-y-auto p-5 space-y-4"></div>
+
+          <!-- Suggestion chips -->
+          <div id="chips" class="px-5 pb-2 flex flex-wrap gap-2"></div>
+
+          <!-- Composer -->
+          <form id="composer" class="p-4 border-t border-slate-200 flex items-end gap-2">
+            <textarea id="input" rows="1" placeholder="Ask about an order or a product…"
+              class="flex-1 resize-none rounded-2xl bg-slate-100 border border-slate-200 px-4 py-3 text-[15px] text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:bg-white"></textarea>
+            <button type="submit" id="send"
+              class="shrink-0 rounded-2xl bg-blue-600 text-white font-semibold px-5 py-3 text-sm hover:bg-blue-700 transition disabled:opacity-50">
+              Send
+            </button>
+          </form>
+        </section>
+
+        <!-- Live routing panel -->
+        <aside class="rounded-3xl border border-slate-200 bg-white shadow-sm p-5 h-[72vh] flex flex-col">
+          <h2 class="text-sm font-semibold text-slate-700 mb-4">Live routing</h2>
+
+          <div class="space-y-3 text-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-slate-500">Active agent</span>
+              <span id="activeAgent" class="font-semibold px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-xs">—</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-500">Language</span>
+              <span id="lang" class="font-semibold px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-xs">—</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-500">Channel</span>
+              <span id="chanLabel" class="font-semibold px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-xs">web</span>
+            </div>
+          </div>
+
+          <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wide mt-6 mb-2">Handoff trail</h3>
+          <div id="trail" class="flex-1 overflow-y-auto space-y-2 text-sm"></div>
+
+          <button id="reset" class="mt-3 text-xs text-slate-400 hover:text-slate-600 underline underline-offset-2 self-start">Reset conversation</button>
+        </aside>
+      </div>
+
+      <p class="text-center text-xs text-slate-400 mt-5">Prototype for solution demonstration · mock retail database · see <code class="text-slate-500">docs/</code> for architecture &amp; ROI</p>
+    </div>
+  </div>
+
+  <script>
+    const AGENT_STYLES = {
+      Orchestrator:    { color: 'bg-amber-100 text-amber-700 border-amber-200', label: 'Orchestrator' },
+      OrderManagement: { color: 'bg-sky-100 text-sky-700 border-sky-200', label: 'Order Management' },
+      ProductSupport:  { color: 'bg-violet-100 text-violet-700 border-violet-200', label: 'Product Support' },
+      HumanEscalation: { color: 'bg-rose-100 text-rose-700 border-rose-200', label: 'Human Escalation' },
+    };
+    const SUGGESTIONS = [
+      'Where is my order ORD-50001?',
+      "I'm looking for noise-cancelling earbuds",
+      'Are they in stock?',
+      "Now where's my order ORD-50002?",
+      'Hola, ¿dónde está mi pedido ORD-50001?',
+      'I want a refund — let me talk to a human',
+    ];
+
+    let sessionId = null;
+    let channel = 'web';
+
+    const $ = (id) => document.getElementById(id);
+    const messagesEl = $('messages'), trailEl = $('trail'), inputEl = $('input');
+
+    function badge(agent) {
+      const s = AGENT_STYLES[agent] || { color: 'bg-slate-100 text-slate-600 border-slate-200', label: agent };
+      return `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md border ${s.color}">${s.label}</span>`;
+    }
+
+    function addMessage(role, text, agent) {
+      const wrap = document.createElement('div');
+      wrap.className = `flex ${role === 'user' ? 'justify-end' : 'justify-start'} animate-rise`;
+      const bubble = document.createElement('div');
+      bubble.className = role === 'user'
+        ? 'max-w-[80%] rounded-2xl rounded-br-md bg-blue-600 text-white px-4 py-2.5 text-[15px] font-medium shadow-sm'
+        : 'max-w-[85%] rounded-2xl rounded-bl-md bg-slate-100 border border-slate-200 text-slate-800 px-4 py-2.5 text-[15px]';
+      if (role !== 'user' && agent) {
+        const tag = document.createElement('div');
+        tag.className = 'mb-1.5';
+        tag.innerHTML = badge(agent);
+        bubble.appendChild(tag);
+      }
+      const body = document.createElement('div');
+      body.className = 'whitespace-pre-wrap leading-relaxed';
+      body.textContent = text;
+      bubble.appendChild(body);
+      wrap.appendChild(bubble);
+      messagesEl.appendChild(wrap);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return body;
+    }
+
+    function showTyping() {
+      const wrap = document.createElement('div');
+      wrap.id = 'typing';
+      wrap.className = 'flex justify-start';
+      wrap.innerHTML = `<div class="rounded-2xl rounded-bl-md bg-slate-100 border border-slate-200 px-4 py-3 flex gap-1.5">
+        <span class="h-2 w-2 rounded-full bg-slate-400 animate-blink"></span>
+        <span class="h-2 w-2 rounded-full bg-slate-400 animate-blink" style="animation-delay:.2s"></span>
+        <span class="h-2 w-2 rounded-full bg-slate-400 animate-blink" style="animation-delay:.4s"></span></div>`;
+      messagesEl.appendChild(wrap);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+    const hideTyping = () => $('typing')?.remove();
+
+    function renderTrail(trail) {
+      trailEl.innerHTML = '';
+      trail.forEach((agent, i) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-2 animate-rise';
+        row.innerHTML = `<span class="text-slate-400 text-xs w-4">${i + 1}</span>${badge(agent)}`;
+        trailEl.appendChild(row);
+      });
+      trailEl.scrollTop = trailEl.scrollHeight;
+    }
+
+    function renderChips() {
+      const c = $('chips'); c.innerHTML = '';
+      SUGGESTIONS.forEach((s) => {
+        const b = document.createElement('button');
+        b.className = 'text-xs px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 shadow-sm hover:border-blue-400 hover:text-blue-600 transition';
+        b.textContent = s;
+        b.onclick = () => { inputEl.value = s; inputEl.focus(); };
+        c.appendChild(b);
+      });
+    }
+
+    async function send(message) {
+      addMessage('user', message);
+      inputEl.value = '';
+      inputEl.style.height = 'auto';
+      $('send').disabled = true;
+      showTyping();
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, session_id: sessionId, channel }),
+        });
+        const data = await res.json();
+        sessionId = data.session_id;
+        hideTyping();
+        addMessage('agent', data.reply, data.active_agent);
+        $('activeAgent').textContent = (AGENT_STYLES[data.active_agent]?.label) || data.active_agent;
+        $('lang').textContent = (data.language || 'en').toUpperCase();
+        $('chanLabel').textContent = data.channel;
+        renderTrail(data.handoff_trail || []);
+      } catch (e) {
+        hideTyping();
+        addMessage('agent', '⚠️ Could not reach the server. Is it running?');
+      } finally {
+        $('send').disabled = false;
+        inputEl.focus();
+      }
+    }
+
+    // Wiring
+    $('composer').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = inputEl.value.trim();
+      if (v) send(v);
+    });
+    inputEl.addEventListener('keydown', (e) => {
+      // Ignore Enter while an IME composition is active (e.g. confirming
+      // Japanese/Chinese/Korean candidates), otherwise the commit re-inserts
+      // text into the just-cleared box.
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        $('composer').requestSubmit();
+      }
+    });
+    inputEl.addEventListener('input', () => {
+      inputEl.style.height = 'auto';
+      inputEl.style.height = Math.min(inputEl.scrollHeight, 140) + 'px';
+    });
+    document.querySelectorAll('.chan').forEach((btn) => {
+      btn.onclick = () => {
+        channel = btn.dataset.channel;
+        document.querySelectorAll('.chan').forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle('bg-blue-600', on);
+          b.classList.toggle('text-white', on);
+          b.classList.toggle('text-slate-500', !on);
+        });
+        $('chanLabel').textContent = channel;
+      };
+    });
+    $('reset').onclick = async () => {
+      if (sessionId) await fetch('/api/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: '', session_id: sessionId }) });
+      sessionId = null;
+      messagesEl.innerHTML = ''; trailEl.innerHTML = '';
+      $('activeAgent').textContent = '—'; $('lang').textContent = '—';
+      greet();
+    };
+
+    async function initMode() {
+      try {
+        const h = await (await fetch('/api/health')).json();
+        $('modeBadge').classList.remove('hidden');
+        $('modeText').textContent = h.mock_mode ? 'Offline mock mode' : 'Live (OpenAI)';
+      } catch {}
+    }
+    function greet() {
+      addMessage('agent', "Hi! I can help track an order or find a product. Try one of the suggestions below.", 'Orchestrator');
+    }
+
+    renderChips(); initMode(); greet(); inputEl.focus();
+  </script>
+</body>
+</html>

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Unified Retail Agent — Architecture</title>
+<style>
+  :root{
+    --bg:#f1f5f9; --panel:#ffffff; --panel2:#ffffff; --ink:#0f172a; --muted:#64748b;
+    --line:#e2e8f0; --sky:#0ea5e9; --violet:#8b5cf6; --green:#10b981; --amber:#f59e0b;
+    --rose:#f43f5e; --blue:#2563eb; --shadow:0 1px 3px rgba(15,23,42,.08),0 8px 24px rgba(15,23,42,.06);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);
+        color:var(--ink);font-family:'Inter',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+        line-height:1.45;padding:32px 18px 64px}
+  .wrap{max-width:1040px;margin:0 auto}
+  .topbar{display:flex;justify-content:flex-end;margin-bottom:8px}
+  .topbar a{font-size:12px;color:var(--blue);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:4px 12px;background:#fff}
+  h1{font-size:28px;margin:0 0 4px;letter-spacing:-.01em;color:var(--ink)}
+  .sub{color:var(--muted);font-size:14px;margin-bottom:26px}
+  .layer{background:var(--panel);border:1px solid var(--line);
+         border-radius:18px;padding:18px 18px 20px;margin:0 auto;box-shadow:var(--shadow);position:relative}
+  .layer + .arrow{height:34px}
+  .ltitle{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.12em;
+          text-transform:uppercase;color:var(--muted);margin-bottom:14px}
+  .dot{width:8px;height:8px;border-radius:50%}
+  .row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+  .card{flex:1 1 0;min-width:180px;background:#f8fafc;border:1px solid var(--line);border-radius:14px;
+        padding:14px 16px}
+  .card h3{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:8px;color:var(--ink)}
+  .card p{margin:0;color:var(--muted);font-size:12.5px}
+  .pill{display:inline-block;font-size:11px;color:#fff;font-weight:700;border-radius:999px;
+        padding:2px 9px;margin-top:8px}
+  .tag{display:inline-block;font-size:11px;color:var(--muted);border:1px solid var(--line);
+        border-radius:999px;padding:1px 8px;margin:6px 6px 0 0}
+  .arrow{display:flex;align-items:center;justify-content:center}
+  .arrow svg{filter:drop-shadow(0 2px 4px rgba(15,23,42,.12))}
+  .arrow .lbl{position:absolute;background:#fff;border:1px solid var(--line);color:var(--muted);
+        font-size:11px;border-radius:999px;padding:2px 10px;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+  .arrowwrap{position:relative;display:flex;justify-content:center}
+  .spine{border-style:dashed;border-color:#cbd5e1}
+  .spine .ltitle{color:var(--muted)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--blue)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:26px;color:var(--muted);font-size:12.5px}
+  .legend span{display:inline-flex;align-items:center;gap:7px}
+  .foot{color:var(--muted);font-size:12px;text-align:center;margin-top:18px}
+  @media(max-width:720px){.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar"><a href="architecture.ja.html">日本語 ▸</a></div>
+  <h1>Unified Conversational Retail Agent</h1>
+  <div class="sub">How a customer message flows through the system — one agent brain serving both text chat and live voice, grounded in real data.</div>
+
+  <!-- LAYER 1: CHANNELS -->
+  <div class="layer">
+    <div class="ltitle"><span class="dot" style="background:var(--sky)"></span>1 · Customer channels</div>
+    <div class="row">
+      <div class="card">
+        <h3>💬 Web Chat</h3>
+        <p>Text conversation in the browser (<span class="mono">index.html</span>).</p>
+      </div>
+      <div class="card">
+        <h3>🎙️ Live Voice</h3>
+        <p>Real-time speech-to-speech (<span class="mono">voice.html</span>) over WebRTC. Audio streams directly to the OpenAI Realtime API.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="arrowwrap arrow"><span class="lbl">customer message / speech</span>
+    <svg width="24" height="34"><line x1="12" y1="0" x2="12" y2="26" stroke="#3a4f7e" stroke-width="2"/><polygon points="12,34 6,24 18,24" fill="#3a4f7e"/></svg>
+  </div>
+
+  <!-- LAYER 2: SERVER -->
+  <div class="layer">
+    <div class="ltitle"><span class="dot" style="background:var(--sky)"></span>2 · FastAPI server <span class="mono" style="text-transform:none;letter-spacing:0">src/web/server.py</span></div>
+    <div class="row">
+      <div class="card"><h3>/api/chat</h3><p>Drives a text turn through the agent engine.</p></div>
+      <div class="card"><h3>/api/realtime/token</h3><p>Mints a short-lived <b>ephemeral key</b> so the browser never sees your real API key.</p></div>
+      <div class="card"><h3>/api/tools/call</h3><p>Runs a tool the voice model requested — server-side, against the real DB.</p></div>
+    </div>
+  </div>
+
+  <div class="arrowwrap arrow"><span class="lbl">classify intent &amp; route</span>
+    <svg width="24" height="34"><line x1="12" y1="0" x2="12" y2="26" stroke="#3a4f7e" stroke-width="2"/><polygon points="12,34 6,24 18,24" fill="#3a4f7e"/></svg>
+  </div>
+
+  <!-- LAYER 3: AGENT BRAIN -->
+  <div class="layer">
+    <div class="ltitle"><span class="dot" style="background:var(--violet)"></span>3 · Multi-agent brain <span class="mono" style="text-transform:none;letter-spacing:0">OpenAI Agents SDK</span></div>
+    <div class="row" style="margin-bottom:14px">
+      <div class="card" style="border-color:var(--violet)">
+        <h3>🧭 Orchestrator</h3>
+        <p>Routing brain. Reads intent and hands off to the right specialist. Does no domain work itself.</p>
+      </div>
+    </div>
+    <div class="row">
+      <div class="card">
+        <h3>📦 Order Management</h3>
+        <p>Order status, tracking, ETA, history.</p>
+        <span class="pill" style="background:var(--green)">handoff ⇄</span>
+      </div>
+      <div class="card">
+        <h3>🔎 Product Support</h3>
+        <p>Product discovery + real-time stock across warehouses.</p>
+        <span class="pill" style="background:var(--green)">handoff ⇄</span>
+      </div>
+      <div class="card">
+        <h3>🙋 Human Escalation</h3>
+        <p>Refunds, disputes, complaints. Creates a ticket with a full summary + language-aware queue.</p>
+        <span class="pill" style="background:var(--rose)">to a human</span>
+      </div>
+    </div>
+    <p style="text-align:center;margin:14px 0 0;font-size:12px;color:var(--muted)">
+      <b>Tiered models:</b> orchestrator → <span class="mono">gpt-4o-mini</span>
+      (stronger reasoning protects routing); specialists → <span class="mono">gpt-4.1-nano</span>
+      (narrow + tool-bound, so smaller/cheaper/faster). Most turns run in the
+      specialists, so tiering cuts cost &amp; latency where it matters most. Per-agent,
+      overridable via <span class="mono">APP_ORCHESTRATOR_MODEL</span> / <span class="mono">APP_SUBAGENT_MODEL</span>.
+    </p>
+  </div>
+
+  <div class="arrowwrap arrow"><span class="lbl">call a tool</span>
+    <svg width="24" height="34"><line x1="12" y1="0" x2="12" y2="26" stroke="#3a4f7e" stroke-width="2"/><polygon points="12,34 6,24 18,24" fill="#3a4f7e"/></svg>
+  </div>
+
+  <!-- LAYER 4: TOOLS + DATA -->
+  <div class="layer">
+    <div class="ltitle"><span class="dot" style="background:var(--amber)"></span>4 · Tools &amp; data</div>
+    <div class="grid2">
+      <div class="card">
+        <h3>🛠️ Function tools</h3>
+        <p><span class="mono">get_order_status · list_customer_orders · check_stock · find_products · get_product_details · create_support_ticket</span></p>
+      </div>
+      <div class="card" style="border-color:var(--amber)">
+        <h3>🗄️ Mock Retail DB</h3>
+        <p>SQLite standing in for OMS / inventory / CRM. Orders, inventory, products — the single source of truth.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="arrow" style="height:30px"></div>
+
+  <!-- SPINE: SESSION CONTEXT -->
+  <div class="layer spine">
+    <div class="ltitle"><span class="dot" style="background:#2563eb"></span>Cross-cutting · Shared SessionContext (rides along every handoff)</div>
+    <div class="row">
+      <div class="card"><h3>🧠 Context spine</h3>
+        <p>One object carried through every agent &amp; tool, so nothing is lost when control moves between agents.</p>
+        <div>
+          <span class="tag">customer id</span><span class="tag">language</span>
+          <span class="tag">channel</span><span class="tag">modality</span>
+          <span class="tag">handoff trail</span><span class="tag">tickets</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DEPLOYMENT -->
+  <div class="arrow" style="height:30px"></div>
+  <div class="layer">
+    <div class="ltitle"><span class="dot" style="background:var(--green)"></span>Runs on · AWS</div>
+    <div class="row">
+      <div class="card"><h3>🐳 Container</h3><p>Dockerfile → image in <b>Amazon ECR</b> (built for linux/amd64).</p></div>
+      <div class="card"><h3>🚀 ECS Express Mode</h3><p>One command provisions a load balancer + managed <b>HTTPS</b> URL (needed for voice).</p></div>
+      <div class="card"><h3>🔑 Config</h3><p><span class="mono">OPENAI_API_KEY</span> injected as a runtime env var (Secrets Manager in prod).</p></div>
+    </div>
+  </div>
+
+  <!-- GLOSSARY -->
+  <div class="arrow" style="height:30px"></div>
+  <div class="layer">
+    <div class="ltitle"><span class="dot" style="background:#2563eb"></span>What each piece is (plain English)</div>
+    <div class="grid2">
+      <div class="card">
+        <h3>🧩 OpenAI Agents SDK</h3>
+        <p>Runs the agent brain. Define agents (instructions + tools + model), connect them with <b>handoffs</b>, and a <span class="mono">Runner</span> follows the routing automatically.</p>
+      </div>
+      <div class="card">
+        <h3>🎧 OpenAI Realtime API</h3>
+        <p>Real <b>speech-to-speech</b> over WebRTC for <span class="mono">/voice</span> — no transcribe→think→speak pipeline. Browser streams audio directly to OpenAI with a short-lived key.</p>
+      </div>
+      <div class="card">
+        <h3>⚡ FastAPI server</h3>
+        <p>Serves the chat + voice pages and the APIs: <span class="mono">/api/chat</span>, <span class="mono">/api/realtime/token</span>, <span class="mono">/api/tools/call</span>, <span class="mono">/api/health</span>.</p>
+      </div>
+      <div class="card">
+        <h3>🛠️ Function tools</h3>
+        <p>Plain Python functions the model can call; the SDK builds their schema from type hints. They return <b>real data</b>, so answers stay grounded.</p>
+      </div>
+      <div class="card" style="grid-column:1 / -1">
+        <h3>🗄️ Mock retail DB — what &amp; where</h3>
+        <p>A single <b>SQLite</b> file at <span class="mono">src/db/retail.db</span> (gitignored, rebuilt by <span class="mono">python -m src.db.seed</span>), standing in for the retailer's OMS / inventory / CRM. Five tables, seeded with deterministic demo data:</p>
+        <div>
+          <span class="tag">customers (3)</span><span class="tag">products (4)</span>
+          <span class="tag">inventory · per SKU × warehouse</span><span class="tag">orders · ORD-50001..50003</span>
+          <span class="tag">order_items</span><span class="tag">warehouses: EU-FRANKFURT / US-DALLAS / APAC-TOKYO</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span><span class="dot" style="background:var(--sky)"></span> entry / transport</span>
+    <span><span class="dot" style="background:var(--violet)"></span> agents (decide &amp; route)</span>
+    <span><span class="dot" style="background:var(--amber)"></span> tools &amp; data (ground truth)</span>
+    <span><span class="dot" style="background:var(--green)"></span> handoff / infrastructure</span>
+    <span><span class="dot" style="background:var(--rose)"></span> human-in-the-loop</span>
+  </div>
+
+  <div class="foot">Same agent brain + tools serve both chat and voice. The model decides <i>what</i> to do; the tools provide the <i>real data</i>; the SessionContext keeps the conversation coherent across handoffs.</div>
+</div>
+</body>
+</html>

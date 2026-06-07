@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>統合型リテールエージェント — アーキテクチャ</title>
+<style>
+  :root{
+    --bg:#f1f5f9; --panel:#ffffff; --panel2:#ffffff; --ink:#0f172a; --muted:#64748b;
+    --line:#e2e8f0; --sky:#0ea5e9; --violet:#8b5cf6; --green:#10b981; --amber:#f59e0b;
+    --rose:#f43f5e; --blue:#2563eb; --shadow:0 1px 3px rgba(15,23,42,.08),0 8px 24px rgba(15,23,42,.06);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);
+        color:var(--ink);font-family:'Inter','Hiragino Kaku Gothic ProN','Hiragino Sans','Noto Sans JP',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+        line-height:1.6;padding:32px 18px 64px}
+  .wrap{max-width:1040px;margin:0 auto}
+  .topbar{display:flex;justify-content:flex-end;margin-bottom:8px}
+  .topbar a{font-size:12px;color:var(--blue);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:4px 12px;background:#fff}
+  h1{font-size:28px;margin:0 0 4px;letter-spacing:-.01em;color:var(--ink)}
+  .sub{color:var(--muted);font-size:14px;margin-bottom:26px}
+  .layer{background:var(--panel);border:1px solid var(--line);
+         border-radius:18px;padding:18px 18px 20px;margin:0 auto;box-shadow:var(--shadow);position:relative}
+  .layer + .arrow{height:34px}
+  .ltitle{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;
+          color:var(--muted);margin-bottom:14px}
+  .dot{width:8px;height:8px;border-radius:50%}
+  .row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+  .card{flex:1 1 0;min-width:200px;background:#f8fafc;border:1px solid var(--line);border-radius:14px;
+        padding:14px 16px}
+  .card h3{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:8px;color:var(--ink)}
+  .card p{margin:0;color:var(--muted);font-size:13px}
+  .pill{display:inline-block;font-size:11px;color:#fff;font-weight:700;border-radius:999px;
+        padding:2px 9px;margin-top:8px}
+  .tag{display:inline-block;font-size:11px;color:var(--muted);border:1px solid var(--line);
+        border-radius:999px;padding:1px 8px;margin:6px 6px 0 0}
+  .arrow{display:flex;align-items:center;justify-content:center}
+  .arrow svg{filter:drop-shadow(0 2px 4px rgba(15,23,42,.12))}
+  .arrow .lbl{position:absolute;background:#fff;border:1px solid var(--line);color:var(--muted);
+        font-size:11px;border-radius:999px;padding:2px 10px;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+  .arrowwrap{position:relative;display:flex;justify-content:center}
+  .spine{border-style:dashed;border-color:#cbd5e1}
+  .spine .ltitle{color:var(--muted)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--blue)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:26px;color:var(--muted);font-size:13px}
+  .legend span{display:inline-flex;align-items:center;gap:7px}
+  .foot{color:var(--muted);font-size:12px;text-align:center;margin-top:18px}
+  @media(max-width:720px){.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar"><a href="architecture.html">English ▸</a></div>
+  <h1>統合型 会話AIリテールエージェント</h1>
+  <div class="sub">お客様のメッセージがシステム内をどう流れるか — テキストチャットと音声の両方を、ひとつのエージェントの「頭脳」が、実データに基づいて処理します。</div>
+
+  <!-- LAYER 1: CHANNELS -->
+  <div class="layer">
+    <div class="ltitle"><span class="dot" style="background:var(--sky)"></span>1 · 顧客チャネル</div>
+    <div class="row">
+      <div class="card">
+        <h3>💬 Webチャット</h3>
+        <p>ブラウザ上のテキスト会話（<span class="mono">index.html</span>）。</p>
+      </div>
+      <div class="card">
+        <h3>🎙️ ライブ音声</h3>
+        <p>WebRTC によるリアルタイム音声対話（<span class="mono">voice.html</span>）。音声は OpenAI Realtime API へ直接ストリーミングされます。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="arrowwrap arrow"><span class="lbl">お客様のメッセージ / 音声</span>
+    <svg width="24" height="34"><line x1="12" y1="0" x2="12" y2="26" stroke="#94a3b8" stroke-width="2"/><polygon points="12,34 6,24 18,24" fill="#94a3b8"/></svg>
+  </div>
+
+  <!-- LAYER 2: SERVER -->
+  <div class="layer">
+    <div class="ltitle"><span class="dot" style="background:var(--sky)"></span>2 · FastAPI サーバー <span class="mono">src/web/server.py</span></div>
+    <div class="row">
+      <div class="card"><h3>/api/chat</h3><p>テキストの1ターンをエージェントエンジンで処理します。</p></div>
+      <div class="card"><h3>/api/realtime/token</h3><p>短命の<b>一時トークン（ephemeral key）</b>を発行し、本物のAPIキーをブラウザに渡しません。</p></div>
+      <div class="card"><h3>/api/tools/call</h3><p>音声モデルが要求したツールを、サーバー側で実DBに対して実行します。</p></div>
+    </div>
+  </div>
+
+  <div class="arrowwrap arrow"><span class="lbl">意図を判定してルーティング</span>
+    <svg width="24" height="34"><line x1="12" y1="0" x2="12" y2="26" stroke="#94a3b8" stroke-width="2"/><polygon points="12,34 6,24 18,24" fill="#94a3b8"/></svg>
+  </div>
+
+  <!-- LAYER 3: AGENT BRAIN -->
+  <div class="layer">
+    <div class="ltitle"><span class="dot" style="background:var(--violet)"></span>3 · マルチエージェントの頭脳 <span class="mono">OpenAI Agents SDK</span></div>
+    <div class="row" style="margin-bottom:14px">
+      <div class="card" style="border-color:var(--violet)">
+        <h3>🧭 オーケストレーター</h3>
+        <p>ルーティングの司令塔。意図を読み取り、適切な専門エージェントへ引き継ぎます。自分で業務処理は行いません。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div class="card">
+        <h3>📦 注文管理</h3>
+        <p>注文状況・追跡・到着予定（ETA）・履歴。</p>
+        <span class="pill" style="background:var(--green)">引き継ぎ ⇄</span>
+      </div>
+      <div class="card">
+        <h3>🔎 商品サポート</h3>
+        <p>商品検索 ＋ 倉庫横断のリアルタイム在庫確認。</p>
+        <span class="pill" style="background:var(--green)">引き継ぎ ⇄</span>
+      </div>
+      <div class="card">
+        <h3>🙋 有人エスカレーション</h3>
+        <p>返金・異議・クレーム。会話の要約と言語別キューを含むチケットを作成します。</p>
+        <span class="pill" style="background:var(--rose)">有人対応へ</span>
+      </div>
+    </div>
+    <p style="text-align:center;margin:14px 0 0;font-size:12px;color:var(--muted)">
+      <b>階層化モデル:</b> オーケストレーター → <span class="mono">gpt-4o-mini</span>
+      （強い推論でルーティング品質を担保）／専門エージェント → <span class="mono">gpt-4.1-nano</span>
+      （狭いスコープ＋ツール限定なので小型・低コスト・高速）。ほとんどのターンは
+      専門エージェントが処理するため、階層化が最も効く箇所でコストとレイテンシを削減します。
+      <span class="mono">APP_ORCHESTRATOR_MODEL</span> / <span class="mono">APP_SUBAGENT_MODEL</span> で変更可。
+    </p>
+  </div>
+
+  <div class="arrowwrap arrow"><span class="lbl">ツールを呼び出す</span>
+    <svg width="24" height="34"><line x1="12" y1="0" x2="12" y2="26" stroke="#94a3b8" stroke-width="2"/><polygon points="12,34 6,24 18,24" fill="#94a3b8"/></svg>
+  </div>
+
+  <!-- LAYER 4: TOOLS + DATA -->
+  <div class="layer">
+    <div class="ltitle"><span class="dot" style="background:var(--amber)"></span>4 · ツールとデータ</div>
+    <div class="grid2">
+      <div class="card">
+        <h3>🛠️ 関数ツール（Function tools）</h3>
+        <p><span class="mono">get_order_status · list_customer_orders · check_stock · find_products · get_product_details · create_support_ticket</span></p>
+      </div>
+      <div class="card" style="border-color:var(--amber)">
+        <h3>🗄️ モックリテールDB</h3>
+        <p>OMS / 在庫 / CRM の代替となる SQLite。注文・在庫・商品 — 唯一の信頼できる情報源（Single Source of Truth）。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="arrow" style="height:30px"></div>
+
+  <!-- SPINE: SESSION CONTEXT -->
+  <div class="layer spine">
+    <div class="ltitle"><span class="dot" style="background:#2563eb"></span>横断的要素 · 共有 SessionContext（すべての引き継ぎに同行）</div>
+    <div class="row">
+      <div class="card"><h3>🧠 コンテキストの背骨</h3>
+        <p>すべてのエージェントとツールに渡される単一のオブジェクト。エージェント間で制御が移っても情報が失われません。</p>
+        <div>
+          <span class="tag">顧客ID</span><span class="tag">言語</span>
+          <span class="tag">チャネル</span><span class="tag">モダリティ</span>
+          <span class="tag">引き継ぎ履歴</span><span class="tag">チケット</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DEPLOYMENT -->
+  <div class="arrow" style="height:30px"></div>
+  <div class="layer">
+    <div class="ltitle"><span class="dot" style="background:var(--green)"></span>稼働環境 · AWS</div>
+    <div class="row">
+      <div class="card"><h3>🐳 コンテナ</h3><p>Dockerfile → <b>Amazon ECR</b> のイメージ（linux/amd64 でビルド）。</p></div>
+      <div class="card"><h3>🚀 ECS Express Mode</h3><p>コマンド1つでロードバランサーとマネージド <b>HTTPS</b> URL を構築（音声機能に必須）。</p></div>
+      <div class="card"><h3>🔑 設定</h3><p><span class="mono">OPENAI_API_KEY</span> は実行時の環境変数として注入（本番では Secrets Manager）。</p></div>
+    </div>
+  </div>
+
+  <!-- GLOSSARY -->
+  <div class="arrow" style="height:30px"></div>
+  <div class="layer">
+    <div class="ltitle"><span class="dot" style="background:#2563eb"></span>各要素をやさしく解説</div>
+    <div class="grid2">
+      <div class="card">
+        <h3>🧩 OpenAI Agents SDK</h3>
+        <p>エージェントの頭脳を動かすフレームワーク。エージェント（指示＋ツール＋モデル）を定義し、<b>ハンドオフ（handoff）</b>でつなぐと、<span class="mono">Runner</span> が自動でルーティングを実行します。</p>
+      </div>
+      <div class="card">
+        <h3>🎧 OpenAI Realtime API</h3>
+        <p><span class="mono">/voice</span> 向けの WebRTC による真の<b>音声対音声</b>。文字起こし→思考→発話のパイプラインが不要。ブラウザは短命キーで OpenAI へ直接音声を送ります。</p>
+      </div>
+      <div class="card">
+        <h3>⚡ FastAPI サーバー</h3>
+        <p>チャット／音声ページと各API（<span class="mono">/api/chat</span>、<span class="mono">/api/realtime/token</span>、<span class="mono">/api/tools/call</span>、<span class="mono">/api/health</span>）を提供します。</p>
+      </div>
+      <div class="card">
+        <h3>🛠️ 関数ツール</h3>
+        <p>モデルが呼び出せる素のPython関数。SDKが型ヒントからスキーマを自動生成します。<b>実データ</b>を返すため、回答が根拠に基づきます。</p>
+      </div>
+      <div class="card" style="grid-column:1 / -1">
+        <h3>🗄️ モックリテールDB — 中身と場所</h3>
+        <p><span class="mono">src/db/retail.db</span> という単一の <b>SQLite</b> ファイル（gitignore 済み、<span class="mono">python -m src.db.seed</span> で再生成）。小売業者の OMS / 在庫 / CRM を代替します。決定論的なデモデータを投入した5テーブル構成：</p>
+        <div>
+          <span class="tag">customers（3件）</span><span class="tag">products（4件）</span>
+          <span class="tag">inventory · SKU×倉庫ごと</span><span class="tag">orders · ORD-50001〜50003</span>
+          <span class="tag">order_items</span><span class="tag">倉庫: EU-FRANKFURT / US-DALLAS / APAC-TOKYO</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span><span class="dot" style="background:var(--sky)"></span> 入口 / 伝送</span>
+    <span><span class="dot" style="background:var(--violet)"></span> エージェント（判断・ルーティング）</span>
+    <span><span class="dot" style="background:var(--amber)"></span> ツールとデータ（根拠）</span>
+    <span><span class="dot" style="background:var(--green)"></span> 引き継ぎ / インフラ</span>
+    <span><span class="dot" style="background:var(--rose)"></span> 有人対応（human-in-the-loop）</span>
+  </div>
+
+  <div class="foot">同じエージェントの頭脳とツールが、チャットと音声の両方を担います。モデルは「何をするか」を判断し、ツールが「実データ」を提供し、SessionContext が引き継ぎをまたいで会話の一貫性を保ちます。</div>
+</div>
+</body>
+</html>
