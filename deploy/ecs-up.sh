@@ -28,11 +28,23 @@ aws ecs create-express-gateway-service \
   --execution-role-arn "$EXEC_ROLE" \
   --infrastructure-role-arn "$INFRA_ROLE" \
   --primary-container "{\"image\":\"${IMAGE}\",\"containerPort\":8000,\"environment\":[{\"name\":\"OPENAI_API_KEY\",\"value\":\"${KEY}\"},{\"name\":\"APP_MOCK_MODE\",\"value\":\"0\"}]}" \
-  --health-check-path "/api/health" \
-  --query 'service.deployments[0].ingressPaths[0].endpoint' --output text \
-  | tee /tmp/retail-endpoint.txt
+  --health-check-path "/api/health" >/dev/null
 
-URL="$(cat /tmp/retail-endpoint.txt)"
+# The public endpoint lives under activeConfigurations[].ingressPaths[].endpoint
+# (no scheme), and is populated a few seconds after creation. Poll for it.
+SERVICE_ARN="arn:aws:ecs:${REGION}:${ACCOUNT}:service/default/${SERVICE}"
+HOST=""
+for i in $(seq 1 15); do
+  HOST="$(aws ecs describe-express-gateway-service \
+    --region "$REGION" --service-arn "$SERVICE_ARN" \
+    --query 'service.activeConfigurations[0].ingressPaths[0].endpoint' \
+    --output text 2>/dev/null || true)"
+  [[ -n "$HOST" && "$HOST" != "None" ]] && break
+  sleep 4
+done
+[[ -z "$HOST" || "$HOST" == "None" ]] && { echo "ERROR: could not resolve endpoint; check the ECS console (Tokyo)." >&2; exit 1; }
+URL="https://${HOST}"
+echo "$URL" | tee /tmp/retail-endpoint.txt
 echo "==> Endpoint: ${URL}"
 echo "==> Waiting for it to go live (ALB + task provisioning, ~3-5 min)…"
 for i in $(seq 1 30); do

@@ -11,6 +11,11 @@ This repository is intentionally structured the way a Solutions Engineer would
 run a **proof-of-value (POV)**: a runnable artifact *plus* the architecture,
 extensibility story, and business case that surround it.
 
+> **Live demo:** https://re-dc062bcbbe4e41e09b3d0be82ae3c820.ecs.ap-northeast-1.on.aws
+> — text chat at `/`, live voice at `/voice` (deployed on AWS ECS Express Mode,
+> Tokyo). The demo may be taken down to control costs; if it's unreachable, run
+> it locally with the Quickstart below.
+
 ---
 
 ## 1. The business problem
